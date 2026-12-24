@@ -1,6 +1,7 @@
 name: Android build
 on:
   push:
+    branches: [main]
   workflow_dispatch:
 permissions:
   contents: read
@@ -86,12 +87,14 @@ jobs:
           assert any('إجمالي الالتزامات' in t for t in texts), 'Dashboard not visible'
           PY
           "$ADB" shell pidof jo.hks.sadad
+          export ADB
+          python scripts/android-smoke.py
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: sadad-smoke-evidence
           path: |
-            sadad-smoke.xml
-            sadad-smoke.png
+            sadad-*.xml
+            sadad-*.png
             emulator.log
           retention-days: 7
