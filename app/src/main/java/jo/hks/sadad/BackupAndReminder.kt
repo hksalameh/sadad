@@ -20,22 +20,33 @@ object BackupManager {
     fun status(c:Context):String=prefs(c).getString("backup_status","لم تُنشأ نسخة احتياطية بعد")!!
     fun enabled(c:Context)=prefs(c).getBoolean("auto_backup",false)
     fun chooseFolder(c:Context,uri:Uri,password:String){
+        configure(c,uri,password,"folder")
+    }
+    fun chooseDocument(c:Context,uri:Uri,password:String){
+        configure(c,uri,password,"document")
+    }
+    private fun configure(c:Context,uri:Uri,password:String,mode:String){
         require(password.length>=12){"كلمة مرور النسخة لا تقل عن 12 حرفًا"}
         val protected=LocalCrypto.encode(LocalCrypto.seal(password,"sadad-backup-password-v1"))
-        prefs(c).edit().putString("backup_tree",uri.toString()).putString("backup_pass",protected).putBoolean("auto_backup",true).apply()
+        prefs(c).edit().putString("backup_tree",uri.toString()).putString("backup_mode",mode).putString("backup_pass",protected).putBoolean("auto_backup",true).apply()
         schedule(c)
     }
     fun disable(c:Context){
-        prefs(c).edit().putBoolean("auto_backup",false).remove("backup_pass").remove("backup_tree").apply()
+        prefs(c).edit().putBoolean("auto_backup",false).remove("backup_pass").remove("backup_tree").remove("backup_mode").apply()
         c.getSystemService(JobScheduler::class.java).cancel(JOB)
     }
     fun schedule(c:Context){
         if(!enabled(c))return
         val p=prefs(c)
         val days=when(p.getString("backup_period","daily")){"weekly"->7L;"monthly"->30L;else->1L}
+        val scheduler=c.getSystemService(JobScheduler::class.java)
+        val interval=days*24*60*60*1000L
+        val network=if(p.getBoolean("backup_wifi",true))JobInfo.NETWORK_TYPE_UNMETERED else JobInfo.NETWORK_TYPE_ANY
+        val existing=scheduler.getPendingJob(JOB)
+        if(existing!=null&&existing.intervalMillis==interval&&existing.networkType==network)return
         val job=JobInfo.Builder(JOB,ComponentName(c,BackupJob::class.java))
-            .setRequiredNetworkType(if(p.getBoolean("backup_wifi",true))JobInfo.NETWORK_TYPE_UNMETERED else JobInfo.NETWORK_TYPE_ANY).setRequiresBatteryNotLow(true).setPeriodic(days*24*60*60*1000L).setPersisted(true).build()
-        c.getSystemService(JobScheduler::class.java).schedule(job)
+            .setRequiredNetworkType(network).setRequiresBatteryNotLow(true).setPeriodic(interval).setPersisted(true).build()
+        check(scheduler.schedule(job)==JobScheduler.RESULT_SUCCESS){"تعذر جدولة النسخ التلقائي"}
     }
     fun read(c:Context,uri:Uri):String{
         val stream=c.contentResolver.openInputStream(uri)?:throw IllegalStateException("تعذر فتح الملف")
@@ -57,13 +68,28 @@ object BackupManager {
         val p=prefs(c);val uri=Uri.parse(p.getString("backup_tree",null)?:throw IllegalStateException("لم يُحدد مجلد النسخ"))
         val password=LocalCrypto.open(LocalCrypto.decode(p.getString("backup_pass","")!!),"sadad-backup-password-v1")
         val contents=encrypted(c,password)
+        if(p.getString("backup_mode","folder")=="document"){
+            // Keep a verified encrypted recovery copy locally before replacing the selected cloud file.
+            val previous=read(c,uri)
+            if(previous.isNotEmpty()){
+                NativeCore.obj("restore",JSONObject().put("contents",previous).put("password",password))
+                val atomic=android.util.AtomicFile(java.io.File(c.filesDir,"previous-cloud-backup.sadad"))
+                val stream=atomic.startWrite()
+                try{stream.write(previous.toByteArray(Charsets.UTF_8));atomic.finishWrite(stream)}catch(e:Exception){atomic.failWrite(stream);throw e}
+            }
+            try{write(c,uri,contents)}catch(e:Exception){
+                if(previous.isNotEmpty())runCatching{write(c,uri,previous)}
+                throw e
+            }
+            return
+        }
         val name="Sadad-"+ZonedDateTime.now().format(DateTimeFormatter.ofPattern("yyyyMMdd-HHmmss"))+"-"+UUID.randomUUID().toString().take(6)+".sadad"
         val folder=DocumentsContract.buildDocumentUriUsingTree(uri,DocumentsContract.getTreeDocumentId(uri))
         val file=DocumentsContract.createDocument(c.contentResolver,folder,"application/octet-stream",name)?:throw IllegalStateException("مزود الملفات لا يدعم الإنشاء التلقائي")
         try{write(c,file,contents)}catch(e:Exception){runCatching{DocumentsContract.deleteDocument(c.contentResolver,file)};throw e}
         // Each backup is a new version. Never delete older successful backups.
     }
-    fun failed(c:Context,e:Exception){prefs(c).edit().putString("backup_status","النسخ لم يكتمل؛ القراءات المحلية محفوظة. "+(e.message?.take(120)?:"تحقق من المجلد")).apply()}
+    fun failed(c:Context,e:Exception){prefs(c).edit().putString("backup_status","النسخ لم يكتمل؛ البيانات المحلية محفوظة. "+(e.message?.take(120)?:"تحقق من المجلد")).apply()}
 }
 class BackupJob:JobService(){
     @Volatile private var stopped=false

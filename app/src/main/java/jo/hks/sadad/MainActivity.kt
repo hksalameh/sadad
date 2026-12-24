@@ -63,13 +63,14 @@ class MainActivity:ComponentActivity() {
         when(mode){
             "restore"->{restoreUri=uri;backupDialog="restore_password"}
             "manual"->if(password!=null)runBackground({BackupManager.write(this,uri,BackupManager.encrypted(this,password));Unit},{toast("تم حفظ نسخة مشفرة والتحقق منها")})
-            "folder"->if(password!=null){
+            "folder","document"->if(password!=null){
                 try{
                     val flags=(result.data?.flags?:0) and (Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
                     require(flags and Intent.FLAG_GRANT_WRITE_URI_PERMISSION!=0){"المجلد لا يسمح بالكتابة"}
                     contentResolver.takePersistableUriPermission(uri,flags)
-                    BackupManager.chooseFolder(this,uri,password);autoBackup=true
-                    runBackground({BackupManager.auto(this);Unit},{toast("تم تفعيل النسخ التلقائي وحفظ أول نسخة")})
+                    if(mode=="document")BackupManager.chooseDocument(this,uri,password)else BackupManager.chooseFolder(this,uri,password)
+                    autoBackup=true
+                    runBackground({try{BackupManager.auto(this);Unit}catch(e:Exception){BackupManager.failed(this,e);throw e}},{toast("تم تفعيل النسخ التلقائي وحفظ أول نسخة")})
                 }catch(e:Exception){toast(e.message?:"تعذر ربط المجلد")}
             }
         }
@@ -112,7 +113,7 @@ class MainActivity:ComponentActivity() {
         if(password.length<12){toast("كلمة مرور النسخة لا تقل عن 12 حرفًا");return}
         if(loadError!=null){toast("استعد البيانات قبل النسخ");return}
         pendingMode=mode;pendingPassword=password;backupDialog=null
-        if(mode=="manual")picker.launch(Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("application/octet-stream").putExtra(Intent.EXTRA_TITLE,"Sadad-"+LocalDate.now()+".sadad").addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION))
+        if(mode=="manual"||mode=="document")picker.launch(Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("application/octet-stream").putExtra(Intent.EXTRA_TITLE,if(mode=="document")"Sadad-Auto.sadad" else "Sadad-"+LocalDate.now()+".sadad").addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION or Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION))
         else picker.launch(Intent(Intent.ACTION_OPEN_DOCUMENT_TREE).addFlags(Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION or Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION or Intent.FLAG_GRANT_PREFIX_URI_PERMISSION))
     }
     fun restore(password:String){val uri=restoreUri?:return;backupDialog=null;restoreUri=null;runBackground({NativeCore.obj("restore",JSONObject().put("contents",BackupManager.read(this,uri)).put("password",password))},{restorePreview=it})}
