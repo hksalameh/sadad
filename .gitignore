@@ -10,3 +10,5 @@ local.properties
 *.db-*
 .env
 secrets/
+dist/
+app/src/main/jniLibs/

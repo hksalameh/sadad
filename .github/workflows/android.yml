@@ -43,3 +43,50 @@ jobs:
           name: sadad-unsigned
           path: app/build/outputs/apk/release/app-release-unsigned.apk
           retention-days: 7
+      - name: Android launch smoke test
+        shell: bash
+        run: |
+          set -euo pipefail
+          SDK="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
+          SDKMANAGER="$(find "$SDK/cmdline-tools" -path "*/bin/sdkmanager" -type f | head -1)"
+          AVDMANAGER="$(dirname "$SDKMANAGER")/avdmanager"
+          test -e /dev/kvm
+          sudo chown "$(id -u):$(id -g)" /dev/kvm
+          "$SDKMANAGER" --sdk_root="$SDK" "emulator" "system-images;android-35;default;x86_64"
+          echo no | "$AVDMANAGER" create avd --force -n sadad-smoke -k "system-images;android-35;default;x86_64"
+          "$SDK/emulator/emulator" -avd sadad-smoke -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -memory 2560 > emulator.log 2>&1 &
+          EPID=$!
+          ADB="$SDK/platform-tools/adb"
+          trap '"$ADB" emu kill >/dev/null 2>&1 || true; kill "$EPID" 2>/dev/null || true' EXIT
+          for i in $(seq 1 100); do
+            if [ "$("$ADB" shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = 1 ]; then break; fi
+            kill -0 "$EPID" || { tail -50 emulator.log; exit 1; }
+            sleep 3
+          done
+          test "$("$ADB" shell getprop sys.boot_completed | tr -d '\r')" = 1
+          "$ADB" shell input keyevent 82
+          keytool -genkeypair -keystore /tmp/sadad-smoke.jks -storepass android -keypass android -alias smoke -keyalg RSA -validity 7 -dname "CN=CI Test"
+          "$SDK/build-tools/35.0.0/apksigner" sign --ks /tmp/sadad-smoke.jks --ks-pass pass:android --out /tmp/sadad-smoke.apk app/build/outputs/apk/release/app-release-unsigned.apk
+          "$ADB" install -g /tmp/sadad-smoke.apk
+          "$ADB" shell am start -W -n jo.hks.sadad/.MainActivity
+          sleep 5
+          "$ADB" shell uiautomator dump /sdcard/sadad.xml
+          "$ADB" pull /sdcard/sadad.xml sadad-smoke.xml
+          "$ADB" exec-out screencap -p >sadad-smoke.png
+          python - <<'PY'
+          import xml.etree.ElementTree as E
+          root=E.parse('sadad-smoke.xml')
+          texts=[n.attrib.get('text','') for n in root.iter('node')]
+          print(texts)
+          assert any('إجمالي الالتزامات' in t for t in texts), 'Dashboard not visible'
+          PY
+          "$ADB" shell pidof jo.hks.sadad
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: sadad-smoke-evidence
+          path: |
+            sadad-smoke.xml
+            sadad-smoke.png
+            emulator.log
+          retention-days: 7
