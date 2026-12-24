@@ -1,0 +1,12 @@
+.gradle/
+**/build/
+core/target/
+local.properties
+*.jks
+*.keystore
+*.apk
+*.sadad
+*.db
+*.db-*
+.env
+secrets/
