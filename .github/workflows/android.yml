@@ -53,7 +53,12 @@ jobs:
           test -e /dev/kvm
           sudo chown "$(id -u):$(id -g)" /dev/kvm
           "$SDKMANAGER" --sdk_root="$SDK" "emulator" "system-images;android-35;default;x86_64"
-          echo no | "$AVDMANAGER" create avd --force -n sadad-smoke -k "system-images;android-35;default;x86_64"
+          export ANDROID_USER_HOME="$HOME/.android" ANDROID_AVD_HOME="$HOME/.android/avd"
+          unset ANDROID_SDK_HOME
+          mkdir -p "$ANDROID_AVD_HOME"
+          echo no | "$AVDMANAGER" create avd --force -n sadad-smoke -k "system-images;android-35;default;x86_64" -d pixel_6 -p "$ANDROID_AVD_HOME/sadad-smoke.avd"
+          "$SDK/emulator/emulator" -list-avds
+          test -f "$ANDROID_AVD_HOME/sadad-smoke.ini"
           "$SDK/emulator/emulator" -avd sadad-smoke -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -memory 2560 > emulator.log 2>&1 &
           EPID=$!
           ADB="$SDK/platform-tools/adb"
