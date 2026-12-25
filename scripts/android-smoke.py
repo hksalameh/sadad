@@ -39,7 +39,7 @@ def type_field(label, value):
         else:tap_node(label_nodes[0])
     else:
         print(texts(nodes));raise AssertionError("Field missing: "+label)
-    adb("shell","input","text",value)
+    adb("shell","input","text",value.replace(" ","%s"))
     adb("shell","input","keyevent","4")
     time.sleep(.7)
 def check(part, name):
@@ -74,6 +74,7 @@ advance("40","Demo second")
 advance("60","Demo third")
 payment("37.125")
 check("162.875","sadad-statement-account")
+check("Test Person","sadad-statement-account")
 def chooser_evidence(name):
     for _ in range(8):
         time.sleep(1)

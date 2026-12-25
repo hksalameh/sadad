@@ -75,7 +75,12 @@ internal object StatementShare {
    if(page.isNotEmpty()||out.isEmpty())out.add(Page(page))
    return out
   }
-  fun draw(c:Canvas,page:Page,index:Int,count:Int){
+  fun imageHeight(page:Page):Int {
+   var y=TOP;var last=""
+   for(entry in page.rows){if(last!=entry.row.section){y+=43;last=entry.row.section};y+=entry.height}
+   return (y+94).coerceIn(630,H)
+  }
+  fun draw(c:Canvas,page:Page,index:Int,count:Int,height:Int=H){
    c.drawColor(PAPER)
    rect(c,LEFT,32,RIGHT,133,22f,GREEN)
    text(c,"كشف حساب",450,47,RIGHT-450-20,43f,true,Color.WHITE)
@@ -98,8 +103,8 @@ internal object StatementShare {
      section=row.section
      rect(c,LEFT,y,RIGHT,y+38,9f,PALE)
      text(c,section,RIGHT-300,y+5,285,27f,true,GREEN)
-     text(c,"التاريخ",240,y+8,180,22f,true,MUTED,false)
-     text(c,"المبلغ (د.أ)",LEFT+12,y+8,180,22f,true,MUTED)
+     text(c,"التاريخ",244,y+8,208,22f,true,MUTED,true)
+     text(c,"المبلغ (د.أ)",LEFT+12,y+8,175,21f,true,MUTED)
      y+=43
     }
     if(sequence%2==0)rect(c,LEFT,y,RIGHT,y+entry.height,7f,Color.WHITE)
@@ -109,8 +114,8 @@ internal object StatementShare {
     y+=entry.height;line(c,y);sequence++
    }
    if(page.rows.isEmpty())text(c,"لا توجد حركات مسجلة",LEFT,TOP,RIGHT-LEFT,27f,false,MUTED)
-   line(c,H-70);text(c,"سداد • كشف للحساب المحدد فقط",LEFT,H-55,RIGHT-LEFT,21f,false,MUTED)
-   text(c,"صفحة "+(index+1)+" / "+count,LEFT,H-55,190,21f,false,MUTED,false)
+   line(c,height-70);text(c,"سداد • كشف للحساب المحدد فقط",LEFT,height-55,RIGHT-LEFT,21f,false,MUTED)
+   text(c,"صفحة "+(index+1)+" / "+count,LEFT,height-55,190,21f,false,MUTED,false)
   }
  }
  fun purgeOld(ctx:Context){
@@ -131,8 +136,8 @@ internal object StatementShare {
     files.add(file)
    } else {
     require(pages.size<=15){"الكشف طويل، استخدم صيغة PDF."}
-    pages.forEachIndexed{i,page->val file=File(folder,"Sadad-Statement-"+(i+1)+".png");val bitmap=Bitmap.createBitmap(W,H,Bitmap.Config.ARGB_8888)
-     try{renderer.draw(Canvas(bitmap),page,i,pages.size);file.outputStream().use{check(bitmap.compress(Bitmap.CompressFormat.PNG,100,it))}}finally{bitmap.recycle()};files.add(file)}
+    pages.forEachIndexed{i,page->val file=File(folder,"Sadad-Statement-"+(i+1)+".png");val height=renderer.imageHeight(page);val bitmap=Bitmap.createBitmap(W,height,Bitmap.Config.ARGB_8888)
+     try{renderer.draw(Canvas(bitmap),page,i,pages.size,height);file.outputStream().use{check(bitmap.compress(Bitmap.CompressFormat.PNG,100,it))}}finally{bitmap.recycle()};files.add(file)}
    }
    if(receipt!=null){
     val type=ctx.contentResolver.getType(receipt).orEmpty();require(type.startsWith("image/")){"اختر صورة للتحويل"}
