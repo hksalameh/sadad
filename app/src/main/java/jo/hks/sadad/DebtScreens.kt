@@ -25,11 +25,11 @@ import java.util.UUID
 
 @Composable internal fun Dashboard(data:JSONObject,direction:String,onPerson:(String)->Unit,onDebt:(String)->Unit,onPay:(JSONObject)->Unit,onAdd:()->Unit,onAll:()->Unit){
  val people=data.items("people");val upcoming=data.items("upcoming")
- LazyColumn(Modifier.fillMaxSize().padding(horizontal=16.dp),verticalArrangement=Arrangement.spacedBy(12.dp),contentPadding=PaddingValues(top=12.dp,bottom=100.dp)){
+ LazyColumn(Modifier.fillMaxSize().padding(horizontal=16.dp),verticalArrangement=Arrangement.spacedBy(12.dp),contentPadding=PaddingValues(top=12.dp,bottom=24.dp)){
  item{Surface(color=emerald,shape=RoundedCornerShape(24.dp)){Column(Modifier.fillMaxWidth().padding(22.dp),verticalArrangement=Arrangement.spacedBy(12.dp)){Text(if(direction=="receivable")"إجمالي المتبقي إليّ" else "إجمالي المتبقي عليّ",color=Color.White);Text(money(data.num("remaining")),color=Color.White,fontSize=32.sp,fontWeight=FontWeight.Bold);Progress(data.optDouble("progress").toFloat(),true);Text(people.count{it.num("remaining")>0}.toString()+" حسابات نشطة",color=Color.White,fontSize=13.sp)}}}
  item{Row(horizontalArrangement=Arrangement.spacedBy(10.dp)){Metric("إجمالي الالتزامات",data.num("total"),"جميع المبالغ",Modifier.weight(1f));Metric("تم سداده",data.num("paid"),"مجموع الدفعات",Modifier.weight(1f),true)}}
- item{Section("الأشخاص","إضافة دين",onAdd)}
- if(people.isEmpty())item{EmptyState("لا توجد حسابات","أضف أول شخص وسجل المبلغ.","إضافة دين",onAdd)}
+ item{Section("الأشخاص")}
+ if(people.isEmpty())item{EmptyState("لا توجد حسابات","أضف أول شخص من صفحة الديون.")}
  items(people,key={it.string("id")}){g->PersonCard(g){onPerson(g.string("id"))}}
  if(upcoming.isNotEmpty()){item{Section("الأقساط والتذكيرات","عرض الكل",onAll)};items(upcoming.take(4)){d->DueCard(d,{onDebt(d.string("debt_id"))},{onPay(d)})}}
  }

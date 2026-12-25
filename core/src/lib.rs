@@ -165,7 +165,7 @@ pub fn parse_amount(raw:&str)->R<i64>{
 fn read_ledger(v:&Value)->R<Ledger>{let l:Ledger=serde_json::from_value(v.clone()).map_err(|_|"بيانات غير صالحة".to_string())?;l.validate()?;Ok(l)}
 fn field<'a>(v:&'a Value,k:&str)->R<&'a str>{v[k].as_str().ok_or_else(||format!("حقل ناقص: {}",k))}
 #[derive(Serialize,Deserialize)]struct Envelope{format:String,version:u32,iterations:u32,salt:String,nonce:String,ciphertext:String}
-fn key(pass:&str,salt:&[u8])->R<[u8;32]>{if pass.chars().count()<12||pass.len()>1024{return err("كلمة مرور النسخة لا تقل عن 12 حرفًا")};let mut k=[0u8;32];pbkdf2_hmac::<Sha256>(pass.as_bytes(),salt,KDF_ROUNDS,&mut k);Ok(k)}
+fn key(pass:&str,salt:&[u8])->R<[u8;32]>{if pass.chars().count()<6||pass.len()>1024{return err("كلمة مرور النسخة لا تقل عن 6 أحرف")};let mut k=[0u8;32];pbkdf2_hmac::<Sha256>(pass.as_bytes(),salt,KDF_ROUNDS,&mut k);Ok(k)}
 pub fn backup(l:&Ledger,pass:&str)->R<String>{l.validate()?;let bytes=serde_json::to_vec(l).map_err(|e|e.to_string())?;if bytes.len()>MAX_BYTES{return err("النسخة كبيرة")};let mut salt=[0u8;16];let mut nonce=[0u8;12];OsRng.try_fill_bytes(&mut salt).map_err(|_|"تعذر توليد مفتاح آمن".to_string())?;OsRng.try_fill_bytes(&mut nonce).map_err(|_|"تعذر توليد مفتاح آمن".to_string())?;
  let mut k=key(pass,&salt)?;let cipher=Aes256Gcm::new_from_slice(&k).map_err(|_|"تعذر التشفير".to_string())?;k.zeroize();let encrypted=cipher.encrypt(Nonce::from_slice(&nonce),Payload{msg:&bytes,aad:AAD}).map_err(|_|"تعذر التشفير".to_string())?;
  serde_json::to_string(&Envelope{format:"sadad-backup".into(),version:1,iterations:KDF_ROUNDS,salt:STANDARD.encode(salt),nonce:STANDARD.encode(nonce),ciphertext:STANDARD.encode(encrypted)}).map_err(|e|e.to_string())
@@ -277,6 +277,7 @@ mod tests{
   assert_eq!(read_ledger(&l).unwrap().view(date("2026-02-20").unwrap()).unwrap()["paid"],0);
  }
  #[test]fn open_reminder_is_not_overdue(){let mut d=example();d.frequency="open".into();d.installment=0;d.due="2026-01-15".into();let l=Ledger{version:1,debts:vec![d]};let v=l.view(date("2026-02-01").unwrap()).unwrap();assert_eq!(v["overdue"],0);assert_eq!(v["soon"],1);assert_eq!(v["upcoming"][0]["state"],"reminder");}
+ #[test]fn six_character_backup_password(){let l=Ledger{version:1,debts:vec![example()]};let encrypted=backup(&l,"Ab7xQ2").unwrap();assert_eq!(restore(&encrypted,"Ab7xQ2").unwrap(),l);assert!(backup(&l,"12345").is_err());assert!(restore(&encrypted,"wrong6").is_err());}
  #[test]fn exact_fils(){assert_eq!(parse_amount("١٢٫٣٤٥"),Ok(12345));assert!(parse_amount("0.0001").is_err());assert!(parse_amount("-1").is_err());assert!(parse_amount("NaN").is_err());}
  #[test]fn calendar_and_partial(){let mut d=example();d.payments.push(Payment{id:"p".into(),amount:30000,date:"2026-01-06".into(),method:"".into(),note:"".into()});d.validate().unwrap();assert_eq!(d.remaining(),Ok(70001));let r=d.due_rows(date("2026-02-01").unwrap(),3).unwrap();assert_eq!(r[0]["due"],"2026-02-28");assert_eq!(r[0]["amount"],20000);assert_eq!(r[1]["due"],"2026-03-31");}
  #[test]fn overpayment_rejected(){let mut d=example();d.payments.push(Payment{id:"p".into(),amount:100002,date:"2026-01-06".into(),method:"".into(),note:"".into()});assert!(d.validate().is_err());}

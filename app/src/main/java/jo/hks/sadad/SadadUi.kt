@@ -64,19 +64,21 @@ internal fun dueText(days:Long)=when{days<0->"متأخر "+(-days)+" يوم";day
 }
 
 @Composable fun SadadApp(app:MainActivity){
+ val night=app.theme=="dark"||(app.theme=="system"&&isSystemInDarkTheme())
+ SideEffect{androidx.core.view.WindowCompat.getInsetsController(app.window,app.window.decorView).apply{isAppearanceLightStatusBars=!night;isAppearanceLightNavigationBars=!night}}
  SadadTheme(app.theme){
   if(app.locked){Surface(Modifier.fillMaxSize()){Column(Modifier.padding(28.dp).fillMaxSize(),verticalArrangement=Arrangement.Center,horizontalAlignment=Alignment.CenterHorizontally){Surface(color=emerald,shape=RoundedCornerShape(24.dp)){Icon(Icons.Default.Check,null,tint=Color.White,modifier=Modifier.padding(24.dp).size(48.dp))};Spacer(Modifier.height(20.dp));Text("سداد",style=MaterialTheme.typography.headlineLarge);Text("بياناتك محمية");Spacer(Modifier.height(24.dp));Button(onClick={app.authenticate()}){Text("فتح ببصمة أو قفل الهاتف")}}};return@SadadTheme}
-  var tab by remember{mutableIntStateOf(0)};var direction by remember{mutableStateOf("payable")};var screen by remember{mutableStateOf("main")};var selectedId by remember{mutableStateOf("")};var personId by remember{mutableStateOf("")};var presetPerson by remember{mutableStateOf<String?>(null)};var editDebt by remember{mutableStateOf<JSONObject?>(null)}
+  var tab by remember{mutableIntStateOf(0)};var direction by remember{mutableStateOf("payable")};var screen by remember{mutableStateOf("main")};var selectedId by remember{mutableStateOf("")};var personId by remember{mutableStateOf("")};var detailOrigin by remember{mutableStateOf("person")};var presetPerson by remember{mutableStateOf<String?>(null)};var editDebt by remember{mutableStateOf<JSONObject?>(null)}
   var payDebt by remember{mutableStateOf<JSONObject?>(null)};var payPerson by remember{mutableStateOf<JSONObject?>(null)};var advanceDebt by remember{mutableStateOf<JSONObject?>(null)};var advancePerson by remember{mutableStateOf<JSONObject?>(null)};var chooseAdd by remember{mutableStateOf(false)}
   var confirm by remember{mutableStateOf<(() -> Unit)?>(null)};var confirmTitle by remember{mutableStateOf("")}
   fun summary()=app.summary.optJSONObject("directions")?.optJSONObject(direction)?:app.summary
   val data=summary();val debts=data.items("debts");val people=data.items("people");val current=debts.firstOrNull{it.string("id")==selectedId};val person=people.firstOrNull{it.string("id")==personId}
-  fun detail(id:String){selectedId=id;personId=debts.firstOrNull{it.string("id")==id}?.string("person_id")?:personId;screen="detail"}
+  fun detail(id:String){detailOrigin=if(screen=="person_debts")"person_debts" else "person";selectedId=id;personId=debts.firstOrNull{it.string("id")==id}?.string("person_id")?:personId;screen="detail"}
   fun showPerson(id:String){personId=id;screen="person"}
   fun newForm(name:String?=null){editDebt=null;presetPerson=name;screen="form"}
   fun add(){if(people.isEmpty())newForm()else chooseAdd=true}
   fun ask(title:String,action:()->Unit){confirmTitle=title;confirm=action}
-  fun back(){screen=when(screen){"form"->if(editDebt!=null&&current!=null)"detail" else if(person!=null&&presetPerson!=null)"person" else "main";"detail"->if(person!=null)"person"else"main";else->"main"}}
+  fun back(){screen=when(screen){"form"->if(editDebt!=null&&current!=null)"detail" else if(person!=null&&presetPerson!=null)"person" else "main";"detail"->if(person!=null)detailOrigin else "main";"person_debts","person_payments"->"person";else->"main"}}
   fun removePayment(p:JSONObject,d:JSONObject?=null){ask("حذف الدفعة وتصحيح الرصيد بالكامل؟"){
      val pid=p.optString("payment_id",p.string("id"));if(pid.startsWith("group-"))app.mutate("delete_person_payment",JSONObject().put("person_id",d?.string("person_id")?:personId).put("payment_id",pid))
      else app.mutate("delete_payment",JSONObject().put("debt_id",d?.string("id")?:p.string("debt_id")).put("payment_id",pid))
@@ -84,11 +86,11 @@ internal fun dueText(days:Long)=when{days<0->"متأخر "+(-days)+" يوم";day
   LaunchedEffect(app.showReminders){if(app.showReminders){direction="payable";screen="reminders";app.showReminders=false}}
   BackHandler(screen!="main"){back()}
   Scaffold(containerColor=MaterialTheme.colorScheme.background,topBar={Column{
-   Header(when(screen){"form"->if(editDebt==null)"إضافة دين جديد" else "تعديل الدين";"person"->person?.string("name")?:"حساب الشخص";"detail"->current?.string("name")?:"تفاصيل الدين";"reminders"->"التنبيهات والتذكيرات";"backup"->"النسخ الاحتياطي والاستعادة";else->"سداد"},when(screen){"form"->"أدخل الشخص والمبلغ وتاريخ الحركة";"person"->if(direction=="receivable")"ديون إليّ" else "ديون عليّ";"detail"->current?.let{it.string("creditor")+" • "+frequency(it.string("frequency"))}?:"";"reminders"->"الأقساط والتذكيرات الاختيارية";"backup"->"حفظ واسترجاع بيانات سداد بأمان";else->"حسابات الأشخاص والسداد"},onBack=if(screen=="main")null else { {back()} },onBell=if(screen=="main"){ {screen="reminders"} }else null,onTheme={app.setAppearance(if(app.theme=="dark")"light" else "dark")})
+   Header(when(screen){"form"->if(editDebt==null)"إضافة دين جديد" else "تعديل الدين";"person"->person?.string("name")?:"حساب الشخص";"person_debts"->"تفاصيل الديون";"person_payments"->"تفاصيل الدفعات";"detail"->current?.string("name")?:"تفاصيل الدين";"reminders"->"التنبيهات والتذكيرات";"backup"->"النسخ الاحتياطي والاستعادة";else->"سداد"},when(screen){"form"->"أدخل الشخص والمبلغ وتاريخ الحركة";"person"->if(direction=="receivable")"ديون إليّ" else "ديون عليّ";"person_debts","person_payments"->person?.string("name")?:"";"detail"->current?.let{it.string("creditor")+" • "+frequency(it.string("frequency"))}?:"";"reminders"->"الأقساط والتذكيرات الاختيارية";"backup"->"حفظ واسترجاع بيانات سداد بأمان";else->"حسابات الأشخاص والسداد"},onBack=if(screen=="main")null else { {back()} },onBell=if(screen=="main"){ {screen="reminders"} }else null,onTheme={app.setAppearance(if(app.theme=="dark")"light" else "dark")})
    if(screen=="main"&&tab!=3)DirectionPicker(direction){direction=it;personId="";selectedId=""}
   }},
    bottomBar={if(screen=="main")NavigationBar(containerColor=MaterialTheme.colorScheme.background){listOf("الرئيسية","الديون","التقارير","الإعدادات").forEachIndexed{i,label->val icons=listOf(Icons.Default.Home,Icons.Default.List,Icons.Default.Info,Icons.Default.Settings);NavigationBarItem(selected=i==tab,onClick={tab=i},icon={Icon(icons[i],label)},label={Text(label,fontSize=12.sp)})}}},
-   floatingActionButton={if(screen=="main"&&(tab==0||tab==1)&&app.loadError==null)ExtendedFloatingActionButton(onClick={add()},containerColor=emerald,contentColor=Color.White,icon={Icon(Icons.Default.Add,null)},text={Text("إضافة دين")})}
+   floatingActionButton={}
   ){padding->Box(Modifier.fillMaxSize().padding(padding)){
    if(app.loadError!=null&&screen!="backup"&&!(screen=="main"&&tab==3)){Column(Modifier.padding(16.dp)){EmptyState("البيانات محمية",app.loadError!!,"استعادة نسخة"){screen="backup";tab=3}}}
    else when(screen){
@@ -96,7 +98,8 @@ internal fun dueText(days:Long)=when{days<0->"متأخر "+(-days)+" يوم";day
       val updated=summary().items("debts").firstOrNull{it.string("id")==v.string("id")};selectedId=v.string("id");personId=updated?.string("person_id")?:personId
       app.toast("تم حفظ المبلغ وتحديث حساب الشخص");screen=if(editDebt!=null)"detail" else "person";presetPerson=null
     }})
-    "person"->if(person!=null)PersonDetails(person,{advancePerson=person},{payPerson=person},{newForm(person.string("name"))},::detail,{p->removePayment(p)})else Column(Modifier.padding(16.dp)){EmptyState("الحساب غير موجود","ارجع إلى قائمة الأشخاص","الرجوع"){screen="main"}}
+    "person"->if(person!=null)PersonDetails(person,{advancePerson=person},{payPerson=person},{newForm(person.string("name"))},{screen="person_debts"},{screen="person_payments"})else Column(Modifier.padding(16.dp)){EmptyState("الحساب غير موجود","ارجع إلى قائمة الأشخاص","الرجوع"){screen="main"}}
+    "person_debts","person_payments"->if(person!=null)PersonTransactions(person,screen=="person_payments",::detail,{p->removePayment(p)})else Column(Modifier.padding(16.dp)){EmptyState("الحساب غير موجود","ارجع لقائمة الديون","رجوع"){screen="main"}}
     "detail"->if(current!=null)DebtDetails(current,{payDebt=current},{editDebt=current;presetPerson=null;screen="form"},{ask("حذف هذا الالتزام وسجل دفعاته؟"){if(app.mutate("delete_debt",JSONObject().put("debt_id",selectedId)))screen="person"}},{p->removePayment(p,current)},{advanceDebt=current},{a->ask("حذف هذا المبلغ وتصحيح الرصيد؟"){app.mutate("delete_advance",JSONObject().put("debt_id",selectedId).put("advance_id",a.string("id")))}})else Column(Modifier.padding(16.dp)){EmptyState("الدين غير موجود","ارجع إلى الحساب","الرجوع"){back()}}
     "reminders"->ReminderScreen(data,app.remindersEnabled,{app.toggleReminders(it)},::detail)
     "backup"->BackupScreen(app)
@@ -116,5 +119,5 @@ internal fun dueText(days:Long)=when{days<0->"متأخر "+(-days)+" يوم";day
 }
 @Composable private fun PasswordDialog(mode:String,onDismiss:()->Unit,onAccept:(String)->Unit){
  val restore=mode=="restore_password";var pass by remember{mutableStateOf("")};var confirm by remember{mutableStateOf("")}
- AlertDialog(onDismissRequest=onDismiss,title={Text(if(restore)"كلمة مرور النسخة" else "تشفير النسخة الاحتياطية")},text={Column(verticalArrangement=Arrangement.spacedBy(10.dp)){Text(if(restore)"أدخل كلمة مرور النسخة." else "اختر كلمة مرور قوية لا تقل عن 12 حرفًا. احتفظ بها في مكان آمن؛ لن نستطيع الاستعادة بدونها.");OutlinedTextField(pass,{pass=it},label={Text("كلمة المرور")},singleLine=true,visualTransformation=PasswordVisualTransformation(),modifier=Modifier.fillMaxWidth());if(!restore)OutlinedTextField(confirm,{confirm=it},label={Text("تأكيد كلمة المرور")},singleLine=true,visualTransformation=PasswordVisualTransformation(),modifier=Modifier.fillMaxWidth())}},confirmButton={Button(enabled=pass.length>=12&&(restore||pass==confirm),onClick={onAccept(pass)}){Text(if(restore)"تحقق"else "متابعة")}},dismissButton={TextButton(onClick=onDismiss){Text("إلغاء")}})
+ AlertDialog(onDismissRequest=onDismiss,title={Text(if(restore)"كلمة مرور النسخة" else "تشفير النسخة الاحتياطية")},text={Column(verticalArrangement=Arrangement.spacedBy(10.dp)){Text(if(restore)"أدخل كلمة مرور النسخة." else "اختر كلمة مرور من 6 أحرف على الأقل، ويفضّل خلط الحروف والأرقام. احتفظ بها في مكان آمن؛ لن نستطيع الاستعادة بدونها.");OutlinedTextField(pass,{pass=it},label={Text("كلمة المرور")},singleLine=true,visualTransformation=PasswordVisualTransformation(),modifier=Modifier.fillMaxWidth());if(!restore)OutlinedTextField(confirm,{confirm=it},label={Text("تأكيد كلمة المرور")},singleLine=true,visualTransformation=PasswordVisualTransformation(),modifier=Modifier.fillMaxWidth())}},confirmButton={Button(enabled=pass.codePointCount(0,pass.length)>=6&&(restore||pass==confirm),onClick={onAccept(pass)}){Text(if(restore)"تحقق"else "متابعة")}},dismissButton={TextButton(onClick=onDismiss){Text("إلغاء")}})
 }

@@ -26,7 +26,7 @@ object BackupManager {
         configure(c,uri,password,"document")
     }
     private fun configure(c:Context,uri:Uri,password:String,mode:String){
-        require(password.length>=12){"كلمة مرور النسخة لا تقل عن 12 حرفًا"}
+        require(password.codePointCount(0,password.length)>=6){"كلمة مرور النسخة لا تقل عن 6 أحرف"}
         val protected=LocalCrypto.encode(LocalCrypto.seal(password,"sadad-backup-password-v1"))
         prefs(c).edit().putString("backup_tree",uri.toString()).putString("backup_mode",mode).putString("backup_pass",protected).putBoolean("auto_backup",true).apply()
         schedule(c)

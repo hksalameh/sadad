@@ -110,7 +110,7 @@ class MainActivity:ComponentActivity() {
     fun toggleReminders(value:Boolean){remindersEnabled=value;prefs.edit().putBoolean("reminders",value).apply();Reminders.schedule(this);if(value&&Build.VERSION.SDK_INT>=33&&checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)!=PackageManager.PERMISSION_GRANTED)notifications.launch(Manifest.permission.POST_NOTIFICATIONS)}
     fun requestRestore(){pendingMode="restore";picker.launch(Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*").addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION))}
     fun beginBackup(mode:String,password:String){
-        if(password.length<12){toast("كلمة مرور النسخة لا تقل عن 12 حرفًا");return}
+        if(password.codePointCount(0,password.length)<6){toast("كلمة مرور النسخة لا تقل عن 6 أحرف");return}
         if(loadError!=null){toast("استعد البيانات قبل النسخ");return}
         pendingMode=mode;pendingPassword=password;backupDialog=null
         if(mode=="manual"||mode=="document")picker.launch(Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("application/octet-stream").putExtra(Intent.EXTRA_TITLE,if(mode=="document")"Sadad-Auto.sadad" else "Sadad-"+LocalDate.now()+".sadad").addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION or Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION))
