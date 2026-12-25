@@ -39,7 +39,7 @@ internal fun JSONObject.items(k:String):List<JSONObject>{val a=optJSONArray(k)?:
 internal fun JSONObject.string(k:String)=optString(k,"")
 internal fun JSONObject.num(k:String)=optLong(k,0)
 internal fun JSONObject.percent():Int=(optDouble("progress",0.0).coerceIn(0.0,1.0)*100).toInt()
-internal fun frequency(s:String)=when(s){"weekly"->"أسبوعي";"quarterly"->"ربع سنوي";"yearly"->"سنوي";"once"->"دفعة واحدة";else->"شهري"}
+internal fun frequency(s:String)=when(s){"open"->"حساب مفتوح";"weekly"->"أسبوعي";"quarterly"->"ربع سنوي";"yearly"->"سنوي";"once"->"دفعة واحدة";else->"شهري"}
 internal fun dueText(days:Long)=when{days<0->"متأخر "+(-days)+" يوم";days==0L->"يستحق اليوم";days<=3->"يستحق خلال "+days+" يوم";else->"بعد "+days+" يوم"}
 
 @Composable private fun SadadTheme(mode:String,content:@Composable ()->Unit){
@@ -66,7 +66,7 @@ internal fun dueText(days:Long)=when{days<0->"متأخر "+(-days)+" يوم";day
 @Composable fun SadadApp(app:MainActivity){
  SadadTheme(app.theme){
   if(app.locked){Surface(Modifier.fillMaxSize()){Column(Modifier.padding(28.dp).fillMaxSize(),verticalArrangement=Arrangement.Center,horizontalAlignment=Alignment.CenterHorizontally){Surface(color=emerald,shape=RoundedCornerShape(24.dp)){Icon(Icons.Default.Check,null,tint=Color.White,modifier=Modifier.padding(24.dp).size(48.dp))};Spacer(Modifier.height(20.dp));Text("سداد",style=MaterialTheme.typography.headlineLarge);Text("بياناتك محمية");Spacer(Modifier.height(24.dp));Button(onClick={app.authenticate()}){Text("فتح ببصمة أو قفل الهاتف")}}};return@SadadTheme}
-  var tab by remember{mutableIntStateOf(0)};var screen by remember{mutableStateOf("main")};var selectedId by remember{mutableStateOf("")};var editDebt by remember{mutableStateOf<JSONObject?>(null)};var payDebt by remember{mutableStateOf<JSONObject?>(null)};var choosePayment by remember{mutableStateOf(false)};var confirm by remember{mutableStateOf<(() -> Unit)?>(null)};var confirmTitle by remember{mutableStateOf("")}
+  var tab by remember{mutableIntStateOf(0)};var screen by remember{mutableStateOf("main")};var selectedId by remember{mutableStateOf("")};var editDebt by remember{mutableStateOf<JSONObject?>(null)};var payDebt by remember{mutableStateOf<JSONObject?>(null)};var advanceDebt by remember{mutableStateOf<JSONObject?>(null)};var choosePayment by remember{mutableStateOf(false)};var confirm by remember{mutableStateOf<(() -> Unit)?>(null)};var confirmTitle by remember{mutableStateOf("")}
   val data=app.summary;val debts=data.items("debts");val current=debts.firstOrNull{it.string("id")==selectedId}
   fun detail(id:String){selectedId=id;screen="detail"}
   fun add(){editDebt=null;screen="form"}
@@ -82,7 +82,7 @@ internal fun dueText(days:Long)=when{days<0->"متأخر "+(-days)+" يوم";day
    if(app.loadError!=null&&screen!="backup"&&!(screen=="main"&&tab==3)){Column(Modifier.padding(16.dp)){EmptyState("البيانات محمية",app.loadError!!,"استعادة نسخة"){screen="backup";tab=3}}}
    else when(screen){
     "form"->DebtForm(editDebt,onCancel={back()},onSave={v->if(app.mutate(if(editDebt==null)"add_debt" else "edit_debt",JSONObject().put("debt",v))){app.toast("تم حفظ الدين");selectedId=v.string("id");screen="detail"}})
-    "detail"->if(current!=null)DebtDetails(current,{pay(current)},{editDebt=current;screen="form"},{ask("حذف هذا الدين وسجل دفعاته؟"){if(app.mutate("delete_debt",JSONObject().put("debt_id",selectedId)))screen="main"}},{p->ask("حذف هذه الدفعة وتصحيح الرصيد؟"){app.mutate("delete_payment",JSONObject().put("debt_id",selectedId).put("payment_id",p.string("id")))}})else Column(Modifier.padding(16.dp)){EmptyState("الدين غير موجود","ارجع إلى قائمة الديون","الرجوع"){screen="main"}}
+    "detail"->if(current!=null)DebtDetails(current,{pay(current)},{editDebt=current;screen="form"},{ask("حذف هذا الدين وسجل دفعاته؟"){if(app.mutate("delete_debt",JSONObject().put("debt_id",selectedId)))screen="main"}},{p->ask("حذف هذه الدفعة وتصحيح الرصيد؟"){app.mutate("delete_payment",JSONObject().put("debt_id",selectedId).put("payment_id",p.string("id")))}},{advanceDebt=current},{a->ask("حذف هذا المبلغ وتصحيح الرصيد؟"){app.mutate("delete_advance",JSONObject().put("debt_id",selectedId).put("advance_id",a.string("id")))}})else Column(Modifier.padding(16.dp)){EmptyState("الدين غير موجود","ارجع إلى قائمة الديون","الرجوع"){screen="main"}}
     "reminders"->ReminderScreen(data,app.remindersEnabled,{app.toggleReminders(it)},::detail)
     "backup"->BackupScreen(app)
     else->when(tab){0->Dashboard(data,::detail,{d->pay(debts.firstOrNull{it.string("id")==d.string("debt_id")})},::add,{screen="reminders"});1->DebtList(debts,::detail,::add);2->Reports(data);3->SettingsScreen(app,{screen="reminders"},{screen="backup"})}
@@ -90,6 +90,7 @@ internal fun dueText(days:Long)=when{days<0->"متأخر "+(-days)+" يوم";day
   }}
   if(choosePayment)AlertDialog(onDismissRequest={choosePayment=false},title={Text("اختر الدين")},text={Column(Modifier.heightIn(max=360.dp).verticalScroll(rememberScrollState())){debts.filter{it.num("remaining")>0}.forEach{d->TextButton(onClick={choosePayment=false;payDebt=d},modifier=Modifier.fillMaxWidth()){Text(d.string("name")+" • "+money(d.num("remaining")))}}}},confirmButton={TextButton(onClick={choosePayment=false}){Text("إلغاء")}})
   payDebt?.let{d->PaymentDialog(d,onDismiss={payDebt=null}){p->if(app.mutate("add_payment",JSONObject().put("debt_id",d.string("id")).put("payment",p))){payDebt=null;app.toast("تم تسجيل الدفعة وتحديث الرصيد")}}}
+  advanceDebt?.let{d->AdvanceDialog(d,onDismiss={advanceDebt=null}){a->if(app.mutate("add_advance",JSONObject().put("debt_id",d.string("id")).put("advance",a))){advanceDebt=null;app.toast("تم إضافة المبلغ وتحديث الرصيد")}}}
   confirm?.let{action->AlertDialog(onDismissRequest={confirm=null},title={Text(confirmTitle)},text={Text("تأكد قبل المتابعة.")},confirmButton={Button(onClick={confirm=null;action()}){Text("تأكيد")}},dismissButton={TextButton(onClick={confirm=null}){Text("إلغاء")}})}
   app.backupDialog?.let{mode->PasswordDialog(mode,onDismiss={app.backupDialog=null}){password->if(mode=="restore_password")app.restore(password)else app.beginBackup(mode,password)}}
   app.restorePreview?.let{p->AlertDialog(onDismissRequest={app.cancelRestore()},title={Text("معاينة النسخة قبل الاستعادة")},text={Text("تحتوي النسخة على "+p.items("debts").size+" التزام. سيتم استبدال البيانات الحالية مع الاحتفاظ بنسخة محلية للتراجع.")},confirmButton={Button(onClick={app.confirmRestore()}){Text("استعادة")}},dismissButton={TextButton(onClick={app.cancelRestore()}){Text("إلغاء")}})}
