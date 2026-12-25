@@ -22,7 +22,7 @@ import org.json.JSONObject
  item{Panel{Section("الأمان والخصوصية");ToggleRow("قفل التطبيق","بصمة الإصبع أو قفل الهاتف بعد دقيقة بالخلفية",app.lockEnabled,app::toggleLock);Text("البيانات المالية مشفرة على جهازك.",fontSize=13.sp)}}
  item{SettingRow("النسخ الاحتياطي والاستعادة","حفظ نسخة مشفرة واختيار Google Drive أو مزود ملفات",onBackup)}
  item{SettingRow("التنبيهات والتذكيرات","متابعة الاستحقاقات وضبط التنبيه اليومي",onReminders)}
- item{Panel{Section("حول سداد");Text("الإصدار 0.1.2");Text("لا حساب إجباري ولا خادم للبيانات المالية. النسخ الاحتياطي اختياري ومشفر.",fontSize=13.sp)}}
+ item{Panel{Section("حول سداد");Text("الإصدار 0.1.3");Text("لا حساب إجباري ولا خادم للبيانات المالية. النسخ الاحتياطي اختياري ومشفر.",fontSize=13.sp)}}
  }}
 @Composable internal fun BackupScreen(app:MainActivity){
  var period by remember{mutableStateOf(BackupManager.prefs(app).getString("backup_period","daily")?:"daily")}
@@ -34,7 +34,7 @@ import org.json.JSONObject
  item{Panel{Section("استعادة البيانات");Text("اختر نسخة سداد المشفرة. تُعرض معاينة قبل استبدال البيانات، وتبقى النسخة السابقة محليًا للتراجع.",fontSize=13.sp);OutlinedButton(onClick=app::requestRestore,modifier=Modifier.fillMaxWidth()){Text("استعادة نسخة")};if(app.canUndo)TextButton(onClick=app::undoRestore){Text("التراجع عن آخر استعادة")}}}
  }}
 @Composable internal fun ReminderScreen(data:JSONObject,enabled:Boolean,onToggle:(Boolean)->Unit,onOpen:(String)->Unit){
- val due=data.items("upcoming"); val late=due.filter{it.num("days")<0};val upcoming=due.filter{it.num("days")>=0}
+ val due=data.items("upcoming"); val late=due.filter{it.string("state")=="overdue"};val upcoming=due.filter{it.string("state")!="overdue"}
  LazyColumn(Modifier.fillMaxSize().padding(horizontal=16.dp),verticalArrangement=Arrangement.spacedBy(12.dp),contentPadding=PaddingValues(vertical=12.dp)){
  item{Panel{ToggleRow("التذكيرات اليومية","تنبيه عند وجود أقساط متأخرة أو خلال 3 أيام، حوالي التاسعة صباحًا",enabled,onToggle)}}
  item{Section("الدفعات المتأخرة ("+late.size+")")};if(late.isEmpty())item{EmptyState("لا توجد دفعات متأخرة","ستظهر الاستحقاقات المتأخرة هنا.")};items(late){DueCard(it,{onOpen(it.string("debt_id"))})}
@@ -42,7 +42,7 @@ import org.json.JSONObject
  }}
 @Composable internal fun Reports(data:JSONObject){
  var range by remember{mutableIntStateOf(6)};var selected by remember{mutableStateOf("")}
- val months=data.items("months").takeLast(range);val max=months.maxOfOrNull{it.num("paid")}?.coerceAtLeast(1)?:1L;val total=data.num("remaining"); val debts=data.items("debts").filter{it.num("remaining")>0}.sortedByDescending{it.num("remaining")}
+ val months=data.items("months").takeLast(range);val max=months.maxOfOrNull{it.num("paid")}?.coerceAtLeast(1)?:1L;val total=data.num("remaining"); val debts=data.items("people").filter{it.num("remaining")>0}.sortedByDescending{it.num("remaining")}
  LazyColumn(Modifier.fillMaxSize().padding(horizontal=16.dp),verticalArrangement=Arrangement.spacedBy(12.dp),contentPadding=PaddingValues(vertical=12.dp)){
  item{Section("التقارير");Text("تابع سدادك وتوزيع التزاماتك",color=MaterialTheme.colorScheme.onSurfaceVariant);Row(horizontalArrangement=Arrangement.spacedBy(6.dp)){FilterChip(range==6,{range=6;selected=""},label={Text("٦ أشهر")});FilterChip(range==12,{range=12;selected=""},label={Text("سنة")})}}
  item{Row(horizontalArrangement=Arrangement.spacedBy(10.dp)){Metric("تم سداده",data.num("paid"),"من جميع الديون",Modifier.weight(1f),true);Metric("المتبقي",total,"الرصيد الحالي",Modifier.weight(1f))}}
