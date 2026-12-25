@@ -22,7 +22,7 @@ import org.json.JSONObject
  item{Panel{Section("الأمان والخصوصية");ToggleRow("قفل التطبيق","بصمة الإصبع أو قفل الهاتف بعد دقيقة بالخلفية",app.lockEnabled,app::toggleLock);Text("البيانات المالية مشفرة على جهازك.",fontSize=13.sp)}}
  item{SettingRow("النسخ الاحتياطي والاستعادة","حفظ نسخة مشفرة واختيار Google Drive أو مزود ملفات",onBackup)}
  item{SettingRow("التنبيهات والتذكيرات","متابعة الاستحقاقات وضبط التنبيه اليومي",onReminders)}
- item{Panel{Section("حول سداد");Text("الإصدار 0.1.4");Text("لا حساب إجباري ولا خادم للبيانات المالية. النسخ الاحتياطي اختياري ومشفر.",fontSize=13.sp)}}
+ item{Panel{Section("حول سداد");Text("الإصدار 0.1.5");Text("لا حساب إجباري ولا خادم للبيانات المالية. النسخ الاحتياطي اختياري ومشفر.",fontSize=13.sp)}}
  }}
 @Composable internal fun BackupScreen(app:MainActivity){
  var period by remember{mutableStateOf(BackupManager.prefs(app).getString("backup_period","daily")?:"daily")}

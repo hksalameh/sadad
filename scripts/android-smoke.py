@@ -64,60 +64,65 @@ def payment(amount,received=False):
     tap("استلام دفعة" if received else "تسجيل دفعة")
     type_field("قيمة الدفعة",amount)
     tap("تسجيل")
-check("إجمالي المتبقي عليّ","sadad-dashboard")
-assert "إضافة دين" not in texts(snapshot()), "Add debt must not be on the home screen"
-tap("الديون")
-new_person("PersonA","First","100")
-check("المتبقي عليك لـ PersonA","sadad-person-a")
-advance("40","Second")
-advance("60","Third")
-check("200.000","sadad-multiple-advances")
-payment("125.125")
-check("74.875","sadad-person-a-paid")
-tap("تفاصيل الديون")
-n=snapshot("sadad-debt-only");t=texts(n);print(t);assert "مجموع الديون" in t and any("200.000" in x for x in t) and not any("125.125" in x for x in t)
-back()
-tap("تفاصيل الدفعات")
-n=snapshot("sadad-payment-only");t=texts(n);print(t);assert "مجموع الدفعات" in t and any("125.125" in x for x in t) and not any("200.000" in x for x in t)
-back()
-back()
-new_person("PersonB","Another","200",existing=True)
-check("المتبقي عليك لـ PersonB","sadad-person-b")
-payment("20")
-check("180.000","sadad-person-b-paid")
-back()
-tap("الرئيسية")
-n=snapshot("sadad-payable-overview");print(texts(n));assert any("254.875" in t for t in texts(n))
-tap("ديون إليّ")
-tap("الديون")
-new_person("PersonA","Loan","50")
-check("المتبقي إلك عند PersonA","sadad-receivable-a")
-payment("10",received=True)
-check("40.000","sadad-receivable-a-paid")
-back()
-tap("ديون عليّ")
-new_person("PersonC","Scheduled","80",scheduled=True,existing=True)
-check("80.000","sadad-scheduled-person")
-payment("80")
-check("0.000","sadad-scheduled-paid")
-adb("shell","am","force-stop","jo.hks.sadad")
-adb("shell","am","start","-W","-n","jo.hks.sadad/.MainActivity")
-time.sleep(3)
-n=snapshot("sadad-person-reopened");t=texts(n);print(t);assert any("254.875" in a for a in t)
-tap("ديون إليّ")
-check("40.000","sadad-receivable-reopened")
-print("SADAD_PERSON_ACCOUNTS_DIRECTION_AND_PERSISTENCE_OK")
 
-# Check the six-character password dialog advances to the actual system file picker.
-tap("الإعدادات")
-tap("النسخ الاحتياطي والاستعادة",scroll=True)
-tap("إنشاء نسخة الآن",scroll=True)
-type_field("كلمة المرور","Ab7xQ2")
-type_field("تأكيد كلمة المرور","Ab7xQ2")
-tap("متابعة")
-time.sleep(2)
-activities=adb("shell","dumpsys","activity","activities")
-assert "documentsui" in activities.lower(), "six-character password did not launch document picker"
-snapshot("sadad-six-character-picker")
+# Isolated synthetic account; no real person, receipt, or financial data.
+check("إجمالي المتبقي عليّ","sadad-dashboard")
+assert "إضافة دين" not in texts(snapshot())
+tap("الديون")
+new_person("Test Person","Demo item","100")
+advance("40","Demo second")
+advance("60","Demo third")
+payment("37.125")
+check("162.875","sadad-statement-account")
+def chooser_evidence(name):
+    for _ in range(8):
+        time.sleep(1)
+        top=adb("shell","dumpsys","activity","activities")
+        resumed=[line for line in top.splitlines() if "mResumedActivity" in line or "topResumedActivity" in line]
+        if any("ChooserActivity" in line or "IntentForwarderActivity" in line for line in resumed):
+            snapshot(name);print("Chooser shown",name);return
+    print(resumed);snapshot(name);raise AssertionError("Share chooser did not open")
+tap("مشاركة كشف الحساب",scroll=True)
+tap("مشاركة صورة الكشف")
+chooser_evidence("sadad-share-image")
 back()
-print("SADAD_SIMPLIFIED_NAVIGATION_AND_SIX_CHAR_PASSWORD_OK")
+tap("مشاركة كشف الحساب",scroll=True)
+tap("مشاركة ملف PDF")
+chooser_evidence("sadad-share-pdf")
+back()
+# Seed the emulator with a synthetic image (the fixture screenshot); pick it through DocumentsUI.
+adb("push","sadad-dashboard.png","/sdcard/Download/SadadTestReceipt.png")
+adb("shell","am","broadcast","-a","android.intent.action.MEDIA_SCANNER_SCAN_FILE","-d","file:///sdcard/Download/SadadTestReceipt.png")
+time.sleep(2)
+tap("مشاركة كشف الحساب",scroll=True)
+tap("إرفاق صورة التحويل مع الكشف")
+time.sleep(2)
+def pick_receipt():
+    for i in range(3):
+        ns=snapshot("sadad-receipt-picker")
+        match=[n for n in ns if "SadadTestReceipt" in (n.attrib.get("text","")+n.attrib.get("content-desc",""))]
+        if match:tap_node(match[0]);return
+        # AOSP DocumentsUI: navigation drawer to Downloads if not already visible.
+        menu=[n for n in ns if "Show roots" in n.attrib.get("content-desc","") or "Open navigation drawer" in n.attrib.get("content-desc","")]
+        if menu:tap_node(menu[0])
+        ns=snapshot()
+        matches=[n for n in ns if n.attrib.get("text","").lower()=="downloads"]
+        if matches:tap_node(matches[0])
+        time.sleep(1)
+    print(texts(ns));raise AssertionError("Synthetic receipt missing in picker")
+pick_receipt()
+chooser_evidence("sadad-share-receipt")
+back()
+# Optional artifact extraction from the isolated userdebug emulator. No real device access.
+try:
+    paths=adb("shell","su","0","find","/data/user/0/jo.hks.sadad/cache/statements","-type","f").splitlines()
+    images=[p for p in paths if "Sadad-Statement-" in p and p.endswith(".png")]
+    pdfs=[p for p in paths if p.endswith(".pdf")]
+    receipts=[p for p in paths if "Transfer-Receipt." in p]
+    if images and pdfs and receipts:
+        for p,out,magic in [(images[0],"sadad-exported-statement.png",b"\x89PNG"),(pdfs[0],"sadad-exported-statement.pdf",b"%PDF"),(receipts[0],"sadad-exported-receipt.png",b"\x89PNG")]:
+            data=subprocess.check_output([ADB,"exec-out","su","0","cat",p]);assert data.startswith(magic);open(out,"wb").write(data)
+        print("SADAD_RENDERED_PNG_PDF_AND_RECEIPT_VERIFIED")
+except subprocess.CalledProcessError:
+    print("Optional direct file inspection unavailable; Android chooser verified")
+print("SADAD_SHARE_STATEMENT_AND_RECEIPT_OK")

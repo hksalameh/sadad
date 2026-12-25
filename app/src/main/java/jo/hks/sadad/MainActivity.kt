@@ -39,6 +39,8 @@ class MainActivity:ComponentActivity() {
         private set
     var busy by mutableStateOf(false)
         private set
+    var shareBusy by mutableStateOf(false)
+        private set
     var autoBackup by mutableStateOf(false)
         private set
     var backupStatus by mutableStateOf("")
@@ -75,9 +77,30 @@ class MainActivity:ComponentActivity() {
             }
         }
     }
+    private var pendingStatement:JSONObject?=null
+    private val receiptPicker=registerForActivityResult(ActivityResultContracts.OpenDocument()){uri->
+        val person=pendingStatement;pendingStatement=null
+        if(uri!=null&&person!=null)shareStatement(person,false,uri)
+    }
+    fun requestStatement(person:JSONObject,mode:String){
+        if(loadError!=null||locked||shareBusy)return
+        val snapshot=JSONObject(person.toString())
+        if(mode=="receipt"){pendingStatement=snapshot;receiptPicker.launch(arrayOf("image/*"))}
+        else shareStatement(snapshot,mode=="pdf",null)
+    }
+    private fun shareStatement(person:JSONObject,pdf:Boolean,receipt:Uri?){
+        shareBusy=true
+        lifecycleScope.launch{
+            try{val out=withContext(Dispatchers.IO){StatementShare.export(this@MainActivity,person,pdf,receipt)}
+                StatementShare.share(this@MainActivity,out,person.string("name"))
+            }catch(e:Exception){toast(e.message?:"تعذر تجهيز كشف الحساب")}
+            finally{shareBusy=false}
+        }
+    }
     private val notifications=registerForActivityResult(ActivityResultContracts.RequestPermission()){Reminders.schedule(this)}
     override fun onCreate(savedInstanceState:Bundle?){
         super.onCreate(savedInstanceState)
+        lifecycleScope.launch(Dispatchers.IO){ runCatching{StatementShare.purgeOld(this@MainActivity)} }
         store=LedgerStore(this);theme=prefs.getString("theme","system")!!;lockEnabled=prefs.getBoolean("lock",false);locked=lockEnabled
         remindersEnabled=Reminders.enabled(this);autoBackup=BackupManager.enabled(this);refreshStatus()
         try{ledger=store.load();recompute();canUndo=store.hasUndo()}catch(e:Exception){loadError="تعذر فتح البيانات المشفرة؛ لن يتم استبدالها تلقائيًا. يمكنك استعادة نسخة سليمة."}
