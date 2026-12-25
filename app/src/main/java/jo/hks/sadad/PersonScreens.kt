@@ -39,18 +39,18 @@ import org.json.JSONObject
   items(shown,key={it.string("id")}){g->PersonCard(g){onOpen(g.string("id"))}}
  }
 }
-@Composable internal fun PersonDetails(g:JSONObject,onAdd:()->Unit,onPay:()->Unit,onScheduled:()->Unit,onDebts:()->Unit,onPayments:()->Unit,onShare:()->Unit){
+@Composable internal fun PersonDetails(g:JSONObject,onAdd:()->Unit,onPay:()->Unit,onScheduled:()->Unit,onDebts:()->Unit,onPayments:()->Unit,onShare:()->Unit,onRename:()->Unit){
  val received=g.string("direction")=="receivable"
  LazyColumn(Modifier.fillMaxSize().padding(horizontal=16.dp),verticalArrangement=Arrangement.spacedBy(12.dp),contentPadding=PaddingValues(top=12.dp,bottom=28.dp)){
   item{Surface(color=emerald,shape=RoundedCornerShape(24.dp)){Column(Modifier.fillMaxWidth().padding(22.dp),verticalArrangement=Arrangement.spacedBy(10.dp)){Text(if(received)"المتبقي إلك عند "+g.string("name") else "المتبقي عليك لـ "+g.string("name"),color=Color.White);Text(money(g.num("remaining")),fontSize=30.sp,fontWeight=FontWeight.Bold,color=Color.White);Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween){Column{Text("إجمالي الدين",fontSize=12.sp,color=Color.White);Text(money(g.num("amount")),fontWeight=FontWeight.SemiBold,color=Color.White)};Column{Text("تم سداده",fontSize=12.sp,color=Color.White);Text(money(g.num("paid")),fontWeight=FontWeight.SemiBold,color=Color.White)}};Progress(g.optDouble("progress").toFloat(),true)}}}
-  item{Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){Button(onClick=onAdd,modifier=Modifier.weight(1f)){Text("إضافة مبلغ")};OutlinedButton(onClick=onPay,modifier=Modifier.weight(1f),enabled=g.num("remaining")>0){Text(if(received)"استلام دفعة" else "تسجيل دفعة")}};TextButton(onClick=onScheduled,modifier=Modifier.fillMaxWidth()){Text("إضافة مبلغ بخطة أقساط أو تذكير")}}
+  item{TextButton(onClick=onRename,modifier=Modifier.fillMaxWidth()){Text("تعديل اسم الشخص")};Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){Button(onClick=onAdd,modifier=Modifier.weight(1f)){Text("إضافة مبلغ")};OutlinedButton(onClick=onPay,modifier=Modifier.weight(1f),enabled=g.num("remaining")>0){Text(if(received)"استلام دفعة" else "تسجيل دفعة")}};TextButton(onClick=onScheduled,modifier=Modifier.fillMaxWidth()){Text("إضافة مبلغ بخطة أقساط أو تذكير")}}
   item{Section("كشف الحساب");OutlinedButton(onClick=onShare,modifier=Modifier.fillMaxWidth()){Text("مشاركة كشف الحساب")}}
   item{Panel(Modifier.clickable(onClick=onDebts)){Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween,verticalAlignment=Alignment.CenterVertically){Text("تفاصيل الديون",fontSize=18.sp,fontWeight=FontWeight.SemiBold);Text("‹",fontSize=26.sp,color=MaterialTheme.colorScheme.primary)};Text(money(g.num("amount"))+"  •  "+g.items("transactions").count{it.string("kind")!="payment"}+" مبالغ",color=MaterialTheme.colorScheme.onSurfaceVariant,fontSize=13.sp)}}
   item{Panel(Modifier.clickable(onClick=onPayments)){Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween,verticalAlignment=Alignment.CenterVertically){Text("تفاصيل الدفعات",fontSize=18.sp,fontWeight=FontWeight.SemiBold);Text("‹",fontSize=26.sp,color=MaterialTheme.colorScheme.primary)};Text(money(g.num("paid"))+"  •  "+g.items("transactions").count{it.string("kind")=="payment"}+" دفعات",color=MaterialTheme.colorScheme.onSurfaceVariant,fontSize=13.sp)}}
  }
 }
 @Composable internal fun PersonTransactions(g:JSONObject,payments:Boolean,onDebt:(String)->Unit,onRemove:(JSONObject)->Unit){
- val rows=g.items("transactions").filter{(it.string("kind")=="payment")==payments}
+ val rows=g.items("transactions").filter{(it.string("kind")=="payment")==payments}.sortedWith(compareByDescending<JSONObject>{it.string("date")}.thenByDescending{it.num("recorded_at")})
  LazyColumn(Modifier.fillMaxSize().padding(horizontal=16.dp),verticalArrangement=Arrangement.spacedBy(9.dp),contentPadding=PaddingValues(top=12.dp,bottom=24.dp)){
  item{Panel{Text(if(payments)"مجموع الدفعات" else "مجموع الديون",color=MaterialTheme.colorScheme.onSurfaceVariant,fontSize=13.sp);Text(money(g.num(if(payments)"paid" else "amount")),fontSize=28.sp,fontWeight=FontWeight.Bold,color=MaterialTheme.colorScheme.primary);Text(rows.size.toString()+" حركة",fontSize=12.sp)}}
  if(rows.isEmpty())item{EmptyState(if(payments)"لا توجد دفعات" else "لا توجد ديون","ستظهر الحركات المسجلة هنا.")}

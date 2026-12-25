@@ -75,6 +75,24 @@ advance("60","Demo third")
 payment("37.125")
 check("162.875","sadad-statement-account")
 check("Test Person","sadad-statement-account")
+payment("10")
+check("152.875","sadad-statement-account")
+tap("تفاصيل الدفعات",scroll=True)
+n=snapshot("sadad-payment-order");t=texts(n);print(t)
+a=next(i for i,x in enumerate(t) if x.startswith("10.000"))
+b=next(i for i,x in enumerate(t) if x.startswith("37.125"))
+assert a<b, "latest payment must be first"
+back()
+tap("تعديل اسم الشخص",scroll=True)
+nodes=snapshot()
+ed=[n for n in nodes if n.attrib.get("class")=="android.widget.EditText"]
+assert ed, "rename field missing"
+tap_node(ed[0]);adb("shell","input","keyevent","123");adb("shell","input","keyevent",*(["67"]*len("Test Person")))
+adb("shell","input","text","Renamed%sPerson");adb("shell","input","keyevent","4");time.sleep(.8)
+tap("حفظ الاسم")
+check("Renamed Person","sadad-renamed-person")
+check("152.875","sadad-renamed-person")
+print("SADAD_RENAME_AND_RECENT_PAYMENT_ORDER_OK")
 def chooser_evidence(name):
     for _ in range(8):
         time.sleep(1)

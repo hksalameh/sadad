@@ -16,7 +16,7 @@ const AAD: &[u8] = b"Sadad encrypted backup v1";
 type R<T> = Result<T, String>;
 
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
-pub struct Payment { pub id: String, pub amount: i64, pub date: String, #[serde(default)] pub method:String, #[serde(default)] pub note:String }
+pub struct Payment { pub id: String, pub amount: i64, pub date: String, #[serde(default)] pub recorded_at:i64, #[serde(default)] pub method:String, #[serde(default)] pub note:String }
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
 pub struct Advance { pub id:String, pub amount:i64, pub date:String, #[serde(default)] pub note:String }
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
@@ -58,7 +58,7 @@ impl Debt{
   if self.payments.len()>10_000{return err("عدد الدفعات كبير")}
   let mut ids=HashSet::new();
   for p in &self.payments{
-   if !valid_id(&p.id)||!ids.insert(&p.id)||p.amount<=0||p.amount>LIMIT||date(&p.date)?<date(&self.start)?||!bounded(&p.method,80)||!bounded(&p.note,1000){return err("بيانات دفعة غير صحيحة")}
+   if !valid_id(&p.id)||!ids.insert(&p.id)||p.amount<=0||p.amount>LIMIT||p.recorded_at<0||date(&p.date)?<date(&self.start)?||!bounded(&p.method,80)||!bounded(&p.note,1000){return err("بيانات دفعة غير صحيحة")}
   }
   if self.frequency!="open"&&self.due_at((self.amount-1)/self.installment)?.year()>2200{return err("خطة السداد تتجاوز المجال الزمني المسموح")}
   if self.paid()?>self.total()?{return err("مجموع الدفعات يتجاوز إجمالي الدين")}
@@ -117,11 +117,11 @@ impl Ledger{
     for p in &d.payments{
       // A group payment can contain several allocations, but is shown once.
       let k=if p.id.starts_with("group-"){p.id.clone()}else{format!("{}:{}",d.id,p.id)};
-      let item=payments.entry(k.clone()).or_insert_with(||json!({"id":k,"payment_id":p.id,"debt_id":d.id,"kind":"payment","amount":0,"date":p.date,"note":p.note,"method":p.method,"group_payment":p.id.starts_with("group-")}));
+      let item=payments.entry(k.clone()).or_insert_with(||json!({"id":k,"payment_id":p.id,"debt_id":d.id,"kind":"payment","amount":0,"date":p.date,"recorded_at":p.recorded_at,"note":p.note,"method":p.method,"group_payment":p.id.starts_with("group-")}));
       item["amount"]=json!(add(item["amount"].as_i64().unwrap_or(0),p.amount)?);
     }
    }
-   transactions.extend(payments.into_values());transactions.sort_by(|a,b|b["date"].as_str().cmp(&a["date"].as_str()).then_with(||a["id"].as_str().cmp(&b["id"].as_str())));
+   transactions.extend(payments.into_values());transactions.sort_by(|a,b|b["date"].as_str().cmp(&a["date"].as_str()).then_with(||b["recorded_at"].as_i64().unwrap_or(0).cmp(&a["recorded_at"].as_i64().unwrap_or(0))).then_with(||a["id"].as_str().cmp(&b["id"].as_str())));
    let remaining=total-paid;
    result.push(json!({"id":key,"name":debts[0].person_name(),"direction":debts[0].direction,"amount":total,"paid":paid,"remaining":remaining,"progress":if total==0{0.0}else{paid as f64/total as f64},"frequency":"open","debts":debts.iter().map(|d|d.view(today)).collect::<R<Vec<_>>>()?,"transactions":transactions}));
   }
@@ -187,9 +187,19 @@ pub fn execute(action:&str,v:Value)->R<Value>{
   "validate"=>Ok(json!(read_ledger(&v["ledger"])?)),
   "backup"=>Ok(json!(backup(&read_ledger(&v["ledger"])?,field(&v,"password")?)?)),
   "restore"=>Ok(json!(restore(field(&v,"contents")?,field(&v,"password")?)?)),
-  "add_debt"|"edit_debt"|"add_payment"|"delete_payment"|"add_advance"|"delete_advance"|"delete_debt"|"add_person_amount"|"pay_person"|"delete_person_payment"=>{
+  "add_debt"|"edit_debt"|"add_payment"|"delete_payment"|"add_advance"|"delete_advance"|"delete_debt"|"add_person_amount"|"pay_person"|"delete_person_payment"|"rename_person"=>{
    let mut l=read_ledger(&v["ledger"])?;
    match action{
+    "rename_person"=>{
+      let key=field(&v,"person_id")?;
+      let name=field(&v,"name")?.trim();
+      if name.is_empty()||!bounded(name,100){return err("أدخل اسم الشخص بصورة صحيحة")}
+      let direction=l.debts.iter().find(|d|d.person_key()==key).map(|d|d.direction.clone()).ok_or("الحساب غير موجود")?;
+      let normalized=name.split_whitespace().collect::<Vec<_>>().join(" ").to_lowercase();
+      let target=format!("{}:person:{}",direction,normalized);
+      if target!=key&&l.debts.iter().any(|d|d.person_key()==target){return err("يوجد حساب بهذا الاسم بالفعل؛ لم يتم دمج الحسابين")}
+      for d in l.debts.iter_mut().filter(|d|d.person_key()==key){d.creditor=name.to_string();}
+    },
     "add_person_amount"=>{
       let key=field(&v,"person_id")?;
       let old=l.debts.iter().find(|d|d.person_key()==key).ok_or("الحساب غير موجود")?;
@@ -278,10 +288,29 @@ mod tests{
  }
  #[test]fn open_reminder_is_not_overdue(){let mut d=example();d.frequency="open".into();d.installment=0;d.due="2026-01-15".into();let l=Ledger{version:1,debts:vec![d]};let v=l.view(date("2026-02-01").unwrap()).unwrap();assert_eq!(v["overdue"],0);assert_eq!(v["soon"],1);assert_eq!(v["upcoming"][0]["state"],"reminder");}
  #[test]fn six_character_backup_password(){let l=Ledger{version:1,debts:vec![example()]};let encrypted=backup(&l,"Ab7xQ2").unwrap();assert_eq!(restore(&encrypted,"Ab7xQ2").unwrap(),l);assert!(backup(&l,"12345").is_err());assert!(restore(&encrypted,"wrong6").is_err());}
+ #[test]fn rename_account_and_order_recent_payments(){
+  let mut a=example();a.amount=100_000;a.frequency="open".into();a.installment=0;a.due="".into();a.creditor="Old name".into();
+  let mut b=a.clone();b.id="d2".into();b.name="Second debt".into();b.amount=50_000;
+  let mut c=a.clone();c.id="d3".into();c.creditor="Other".into();
+  let mut d=a.clone();d.id="d4".into();d.direction="receivable".into();
+  let l=Ledger{version:1,debts:vec![a,b,c,d]};
+  let key="payable:person:old name";
+  let l=execute("pay_person",json!({"ledger":l,"person_id":key,"payment":{"id":"p1","amount":25_000,"date":"2026-01-20","recorded_at":10},"today":"2026-01-20"})).unwrap();
+  let l=execute("pay_person",json!({"ledger":l,"person_id":key,"payment":{"id":"p2","amount":10_000,"date":"2026-01-20","recorded_at":20},"today":"2026-01-20"})).unwrap();
+  assert!(execute("rename_person",json!({"ledger":l,"person_id":key,"name":"Other"})).is_err());
+  let l=execute("rename_person",json!({"ledger":l,"person_id":key,"name":"New name"})).unwrap();
+  let o=read_ledger(&l).unwrap();let v=o.view(date("2026-01-21").unwrap()).unwrap();
+  let g=v["people"].as_array().unwrap().iter().find(|g|g["name"]=="New name").unwrap();
+  assert_eq!(g["amount"],150_000);assert_eq!(g["paid"],35_000);assert_eq!(g["remaining"],115_000);assert_eq!(g["debts"].as_array().unwrap().len(),2);
+  let payments:Vec<_>=g["transactions"].as_array().unwrap().iter().filter(|p|p["kind"]=="payment").collect();
+  assert_eq!(payments[0]["amount"],10_000);assert_eq!(payments[1]["amount"],25_000);
+  assert_eq!(v["directions"]["receivable"]["people"][0]["name"],"Old name");
+  let legacy=json!({"id":"legacy","amount":1,"date":"2026-01-01"});assert_eq!(serde_json::from_value::<Payment>(legacy).unwrap().recorded_at,0);
+ }
  #[test]fn exact_fils(){assert_eq!(parse_amount("١٢٫٣٤٥"),Ok(12345));assert!(parse_amount("0.0001").is_err());assert!(parse_amount("-1").is_err());assert!(parse_amount("NaN").is_err());}
- #[test]fn calendar_and_partial(){let mut d=example();d.payments.push(Payment{id:"p".into(),amount:30000,date:"2026-01-06".into(),method:"".into(),note:"".into()});d.validate().unwrap();assert_eq!(d.remaining(),Ok(70001));let r=d.due_rows(date("2026-02-01").unwrap(),3).unwrap();assert_eq!(r[0]["due"],"2026-02-28");assert_eq!(r[0]["amount"],20000);assert_eq!(r[1]["due"],"2026-03-31");}
- #[test]fn overpayment_rejected(){let mut d=example();d.payments.push(Payment{id:"p".into(),amount:100002,date:"2026-01-06".into(),method:"".into(),note:"".into()});assert!(d.validate().is_err());}
- #[test]fn final_partial(){let mut d=example();d.payments.push(Payment{id:"p".into(),amount:100000,date:"2026-01-06".into(),method:"".into(),note:"".into()});let r=d.due_rows(date("2026-06-01").unwrap(),3).unwrap();assert_eq!(r[0]["amount"],1);assert_eq!(r.len(),1)}
+ #[test]fn calendar_and_partial(){let mut d=example();d.payments.push(Payment{id:"p".into(),amount:30000,date:"2026-01-06".into(),recorded_at:0,method:"".into(),note:"".into()});d.validate().unwrap();assert_eq!(d.remaining(),Ok(70001));let r=d.due_rows(date("2026-02-01").unwrap(),3).unwrap();assert_eq!(r[0]["due"],"2026-02-28");assert_eq!(r[0]["amount"],20000);assert_eq!(r[1]["due"],"2026-03-31");}
+ #[test]fn overpayment_rejected(){let mut d=example();d.payments.push(Payment{id:"p".into(),amount:100002,date:"2026-01-06".into(),recorded_at:0,method:"".into(),note:"".into()});assert!(d.validate().is_err());}
+ #[test]fn final_partial(){let mut d=example();d.payments.push(Payment{id:"p".into(),amount:100000,date:"2026-01-06".into(),recorded_at:0,method:"".into(),note:"".into()});let r=d.due_rows(date("2026-06-01").unwrap(),3).unwrap();assert_eq!(r[0]["amount"],1);assert_eq!(r.len(),1)}
  #[test]fn zero_and_summary(){let l=Ledger{version:1,debts:vec![example()]};let v=l.view(date("2026-02-02").unwrap()).unwrap();assert_eq!(v["total"],100001);assert_eq!(v["paid"],0);assert_eq!(v["overdue"],1);}
  #[test]fn portable_backup(){let l=Ledger{version:1,debts:vec![example()]};let data=backup(&l,"sufficient-passphrase").unwrap();assert!(!data.contains("Test debt"));assert_eq!(restore(&data,"sufficient-passphrase").unwrap(),l);assert!(restore(&data,"wrong-passphrase").is_err());let mut v:Value=serde_json::from_str(&data).unwrap();v["ciphertext"]=json!("AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA");assert!(restore(&v.to_string(),"sufficient-passphrase").is_err());}
 }

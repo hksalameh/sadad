@@ -59,7 +59,7 @@ internal object StatementShare {
   fun rows():List<Row>{
    val list=account.items("transactions")
    val debts=list.filter{it.string("kind")!="payment"}.sortedBy{it.string("date")}.map{Row("الديون",it.string("date"),it.string("note").ifBlank{"مبلغ دين"},it.num("amount"))}
-   val pays=list.filter{it.string("kind")=="payment"}.sortedBy{it.string("date")}.map{Row("الدفعات",it.string("date"),listOf(it.string("method"),it.string("note")).filter{v->v.isNotBlank()}.joinToString(" • ").ifBlank{"دفعة"},it.num("amount"))}
+   val pays=list.filter{it.string("kind")=="payment"}.sortedWith(compareByDescending<JSONObject>{it.string("date")}.thenByDescending{it.num("recorded_at")}).map{Row("الدفعات",it.string("date"),listOf(it.string("method"),it.string("note")).filter{v->v.isNotBlank()}.joinToString(" • ").ifBlank{"دفعة"},it.num("amount"))}
    return debts+pays
   }
   fun pages():List<Page>{
